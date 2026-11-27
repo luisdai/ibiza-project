@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Rutas que el FileProvider (@xml/file_paths) puede compartir.
+
+  `updates` es la carpeta donde ApkInstallerPlugin guarda el APK
+  descargado: getExternalFilesDir(null)/updates. Sin esta entrada, el
+  instalador del sistema recibe un FileNotFoundException y la
+  actualización no arranca.
+
+  Las dos primeras son las de la plantilla de Capacitor (imágenes de la
+  app); se conservan tal cual.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="my_images" path="." />
+    <cache-path name="my_cache_images" path="." />
+    <external-files-path name="updates" path="updates/" />
+</paths>

@@ -1,0 +1,17 @@
+{
+  "appId": "com.ibizi.tablet",
+  "appName": "IBIZA Restaurante",
+  "webDir": "dist",
+  "server": {
+    "cleartext": true,
+    "androidScheme": "http"
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": "off",
+      "resetWhenUpdate": true,
+      "appReadyTimeout": 20000,
+      "responseTimeout": 20
+    }
+  }
+}

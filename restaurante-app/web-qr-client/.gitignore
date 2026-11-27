@@ -1,0 +1,7 @@
+# Fotos de producto copiadas por scripts/copiar-imagenes-menu.js.
+# Son un artefacto de build: se regeneran con `npm run build` (o `npm run
+# imagenes`) desde backend/uploads y la carpeta `imagenes/` del proyecto.
+public/imagenes/
+
+dist/
+.firebase/

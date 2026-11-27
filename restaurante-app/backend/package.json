@@ -1,0 +1,52 @@
+{
+  "name": "restaurante-backend",
+  "version": "0.1.0",
+  "description": "Backend Node.js + Express + better-sqlite3 para sistema de restaurante (tablet mesero + autopedido QR)",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "node src/scripts/free-port.js && node --watch src/app.js",
+    "seed": "node src/scripts/seed.js",
+    "test": "node --test",
+    "server": "node scripts/setup-client-laptop.js --server",
+    "service:install": "node scripts/setup-client-laptop.js --setup",
+    "service:uninstall": "node scripts/setup-client-laptop.js --uninstall",
+    "build:runner": "pkg scripts/setup-client-laptop.js -c package.json -o ../dist-exe/ibizi-runner.exe",
+    "build:exe": "pkg src/app.js -c package.json -o ../dist-exe/ibizi-backend.exe",
+    "build:exes": "npm run build:exe && npm run build:runner"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "restaurante",
+    "pos",
+    "sqlite",
+    "express"
+  ],
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "better-sqlite3": "^12.2.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.1",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "node-thermal-printer": "^4.6.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "^6.22.0",
+    "node-windows": "^1.0.0-beta.8"
+  },
+  "pkg": {
+    "targets": [
+      "node24-win-x64"
+    ],
+    "assets": [
+      "database/*.sql"
+    ]
+  }
+}

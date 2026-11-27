@@ -1,0 +1,9 @@
+node_modules/
+# Bundles OTA (artefactos de build; se regeneran con scripts/empaquetar-ota.js)
+updates/*.zip
+database/*.db
+database/*.db-shm
+database/*.db-wal
+.env
+*.log
+.DS_Store

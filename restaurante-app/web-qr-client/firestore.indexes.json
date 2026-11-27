@@ -1,0 +1,5 @@
+{
+  "//": "El menú se filtra y ordena en el navegador (ver src/services/firestoreMapa.js), así que no hace falta ningún índice compuesto: eso evita el típico «The query requires an index» al publicar el catálogo.",
+  "indexes": [],
+  "fieldOverrides": []
+}

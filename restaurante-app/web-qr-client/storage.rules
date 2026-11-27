@@ -1,0 +1,66 @@
+rules_version = '2';
+
+// ============================================================
+//  storage.rules — quién puede leer y escribir las FOTOS del menú
+//
+//  Las fotos de producto se guardan aquí (Cloud Storage) y el menú del
+//  cliente las muestra con su URL pública, así que se ven aunque la laptop
+//  del local esté apagada.
+//
+//  ⚠  ESTAS REGLAS NO SE DESPLIEGAN HOY. Cloud Storage exige el plan Blaze y
+//     el bucket del proyecto todavía no existe (su endpoint responde 404),
+//     así que las fotos viajan DENTRO del sitio publicado:
+//     `imagenes/` → `backend/uploads/` → `public/imagenes/` → `npm run deploy`.
+//     El día que se active el plan, en este orden:
+//       1. consola de Firebase → Compilación → Storage → «Comenzar»
+//       2. volver a añadir a firebase.json:  "storage": { "rules": "storage.rules" }
+//       3. npx firebase deploy --only storage
+//       4. FIREBASE_STORAGE=on en el .env del servidor
+//
+//    · LECTURA  → abierta: la carta es pública, igual que el menú de la
+//                 puerta. (Además cada URL viaja con su `token=` de
+//                 descarga, que ya basta por sí solo.)
+//    · ESCRITURA → sólo el servidor del restaurante. Nadie con la clave
+//                 pública del bundle web puede subir archivos.
+//
+//  ► Desplegar estas reglas (una vez):
+//        cd web-qr-client
+//        npx firebase login
+//        npx firebase deploy --only storage
+//
+//  ► Con `request.auth != null`, el servidor necesita credencial para
+//    subir (backend/.env o %PROGRAMDATA%\IbiziServer\.env):
+//
+//        FIRESTORE_SYNC_EMAIL=sync@ibiza-menu.local
+//        FIRESTORE_SYNC_PASSWORD=<contraseña>
+//
+//    `ibizi-runner.exe --publicar-imagenes` la crea solo la primera vez
+//    (si el proveedor «Correo electrónico/contraseña» está activo) y la
+//    deja guardada en el .env del cliente.
+//
+//  ► MIENTRAS NO HAYA CREDENCIAL (arranque): descomenta el bloque ABIERTO
+//    de abajo para no parar el local; en cuanto el servidor tenga su
+//    cuenta, vuelve a la versión con `request.auth != null`.
+// ============================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ─── Fotos de producto: lectura pública ──────────────────
+    match /productos/{archivo} {
+      allow read: if true;
+      allow write: if request.auth != null;
+
+      // ── ABIERTO (sólo durante la puesta en marcha) ──
+      // Descomenta esta línea si todavía no existe la cuenta del servidor:
+      // allow write: if true;
+    }
+
+    // Todo lo demás queda cerrado por defecto: aquí sólo viven las fotos
+    // del menú, y nada de lo que suba el restaurante debe ser escribible
+    // desde fuera.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

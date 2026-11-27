@@ -1,0 +1,1320 @@
+/* ============================================================
+   web-qr-client · index.css — autopedido QR (mobile-first)
+   Estilo minimalista y limpio: fondo off-white, tipografía
+   Inter, tarjetas horizontales y barra de pedido flotante
+   oscura estilo iOS. Todas las animaciones son CSS
+   (transiciones/keyframes) → 100% compatibles con navegadores
+   móviles, sin `useNativeDriver`.
+   ============================================================ */
+
+:root {
+    --marca: #0f766e;
+    --marca-claro: #14b8a6;
+    --texto: #141414;
+    --gris: #6b7280;
+    --gris-claro: #9ca3af;
+    --rojo: #ef4444;
+    --fondo: #FAF8F5;
+    --superficie: #ffffff;
+    --borde: #efeae3;
+    --seguro-abajo: env(safe-area-inset-bottom, 0px);
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+    min-height: 100%;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--fondo);
+    color: var(--texto);
+    max-width: 560px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+button {
+    font-family: inherit;
+    border: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    background: none;
+    color: inherit;
+}
+
+input,
+textarea {
+    font-family: inherit;
+}
+
+/* ─── Animaciones (CSS puro) ────────────────────────────── */
+@keyframes fadeUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pop {
+    0%   { opacity: 0; transform: scale(0.4); }
+    60%  { transform: scale(1.1); }
+    100% { opacity: 1; transform: scale(1); }
+}
+@keyframes girar { to { transform: rotate(360deg); } }
+
+.anim-fadeUp   { animation: fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-pop      { animation: pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* ⚠️ SIN `both` (y sin `forwards`): con `both`, al acabar la animación el
+   `transform: translateY(0)` se queda aplicado en `.app`, y un ancestro con
+   transform pasa a ser el BLOQUE CONTENEDOR de los `position: fixed` de
+   dentro. Las capas fijas del menú (ficha del producto, carrito, opciones)
+   dejaban de anclarse a la pantalla y se iban al fondo del DOCUMENTO: la
+   ficha salía «muy abajo», fuera de vista. Sin relleno, al terminar la
+   animación el transform vuelve a `none` y todo queda en su sitio. */
+.menu-entra { animation: fadeUp 0.34s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }
+}
+
+/* ─── Pantallas centradas (carga / error) ───────────────── */
+.pantalla-centrada {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+    padding: 30px;
+    background: radial-gradient(circle at center, #0f4035 0%, #051d18 70%, #02110e 100%);
+}
+.spinner {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 4px solid rgba(255, 255, 255, 0.18);
+    border-top-color: #a3e635;
+    animation: girar 0.8s linear infinite;
+}
+.pantalla-centrada .pantalla-texto { color: rgba(255, 255, 255, 0.6); }
+.pantalla-centrada .pantalla-error { color: #fca5a5; font-size: 24px; font-weight: 800; }
+.pantalla-centrada .exito-detalle { color: rgba(255, 255, 255, 0.6); }
+.pantalla-centrada .exito-nota { color: rgba(255, 255, 255, 0.4); }
+
+/* ─── Botones ───────────────────────────────────────────── */
+.btn-principal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 58px;
+    padding: 0 22px;
+    border-radius: 16px;
+    background: var(--marca);
+    color: #fff;
+    font-size: 17px;
+    font-weight: 800;
+}
+.btn-principal:disabled { opacity: 0.45; }
+.btn-secundario {
+    height: 58px;
+    padding: 0 22px;
+    border-radius: 14px;
+    background: #f1efea;
+    color: var(--texto);
+    font-size: 16px;
+    font-weight: 700;
+}
+.exito .btn-secundario { margin-top: 18px; }
+
+/* ─── Cabecera ──────────────────────────────────────────── */
+.cabecera {
+    padding: calc(20px + env(safe-area-inset-top, 0px)) 20px 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 10px;
+}
+.cabecera h1 {
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    color: var(--texto);
+}
+.cabecera-mesa { font-size: 14px; color: var(--gris); margin-top: 3px; font-weight: 500; }
+
+/* ─── Chips / categorías ────────────────────────────────── */
+.chip {
+    background: #efece6;
+    color: #57534e;
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.chip-activo { background: var(--marca); color: #fff; }
+
+.categorias {
+    position: sticky;
+    top: 0;
+    z-index: 9;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 12px 20px;
+    background: rgba(250, 248, 245, 0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(239, 234, 227, 0.9);
+    scrollbar-width: none;
+}
+.categorias::-webkit-scrollbar { display: none; }
+.categorias .chip {
+    padding: 10px 16px;
+    font-size: 14px;
+}
+
+/* ─── Productos (lista de tarjetas horizontales) ────────── */
+.productos {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 16px;
+    padding-bottom: 140px;
+}
+.producto {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--superficie);
+    border: 1px solid var(--borde);
+    border-radius: 18px;
+    padding: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    animation: fadeUp 0.35s ease both;
+}
+.producto-img {
+    width: 72px;
+    height: 72px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 30px;
+}
+.producto-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.producto-nombre {
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: var(--texto);
+}
+.producto-descripcion {
+    font-size: 12px;
+    color: var(--gris);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.producto-acciones {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.producto-precio {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--texto);
+    letter-spacing: -0.2px;
+}
+
+/* Pill de cantidad: − 1 + */
+.stepper-pill {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background: #f2f0ec;
+    border-radius: 999px;
+    padding: 4px;
+}
+.stepper-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--texto);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+.stepper-btn:active { background: #e5e2dc; }
+.stepper-cantidad {
+    min-width: 26px;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--texto);
+}
+
+/* Estado vacío: pill oscura "Agregar" */
+.stepper-agregar {
+    gap: 6px;
+    background: #111;
+    color: #fff;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    align-items: center;
+    transition: transform 0.12s ease;
+}
+.stepper-agregar:active { transform: scale(0.97); }
+.stepper-agregar .mas { font-size: 18px; font-weight: 700; }
+
+/* ─── Barra flotante del pedido (estilo iOS oscuro) ─────── */
+.barra-pedido {
+    position: fixed;
+    left: 50%;
+    bottom: calc(14px + var(--seguro-abajo));
+    z-index: 15;
+    transform: translate(-50%, 160%);
+    opacity: 0;
+    pointer-events: none;
+    width: calc(100% - 32px);
+    max-width: 528px;
+    height: 60px;
+    border-radius: 18px;
+    background: #111;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 18px 0 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+.barra-pedido-visible {
+    transform: translate(-50%, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+.barra-pedido-izq {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+.barra-pedido-icono {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    flex-shrink: 0;
+}
+.barra-pedido-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--rojo);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #111;
+}
+.barra-pedido-texto {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.2;
+    min-width: 0;
+}
+.barra-pedido-etiqueta {
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 220px;
+}
+.barra-pedido-sub {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.6);
+}
+.barra-pedido-total {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.2px;
+    flex-shrink: 0;
+}
+.barra-pedido-chevron {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 13px;
+    flex-shrink: 0;
+}
+
+/* ─── Drawer del pedido ─────────────────────────────────── */
+.drawer-fondo {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(17, 17, 17, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.26s ease;
+}
+.drawer-fondo-visible { opacity: 1; pointer-events: auto; }
+
+.drawer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: 560px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 22px 22px 0 0;
+    padding: 18px 18px calc(22px + var(--seguro-abajo));
+    max-height: 82dvh;
+    display: flex;
+    flex-direction: column;
+    transform: translateY(105%);
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.drawer-visible { transform: translateY(0); }
+
+.drawer-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+.drawer-cabecera h2 { font-size: 20px; font-weight: 900; letter-spacing: -0.4px; }
+.drawer-sub { font-size: 14px; color: var(--gris); font-weight: 600; margin-top: 2px; }
+.drawer-botones { display: flex; gap: 8px; }
+.btn-cerrar {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: #f2f0ec;
+    font-size: 16px;
+    font-weight: 900;
+    color: #57534e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.drawer-items { overflow-y: auto; flex: 1; }
+.drawer-vacio { text-align: center; color: var(--gris); padding: 30px 0; }
+.drawer-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f2f0ec;
+}
+.drawer-item-icono {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+.drawer-item-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.drawer-item-nombre { font-weight: 700; font-size: 15px; }
+.drawer-item-mods { font-size: 12px; color: #dc2626; font-weight: 600; }
+.drawer-item-notas { font-size: 12px; color: #78350f; font-style: italic; }
+.drawer-item-editar { font-size: 11px; color: var(--marca); font-weight: 700; }
+.drawer-item-precio { font-size: 13px; color: var(--gris); }
+.drawer-item-controles { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.drawer-item-controles .btn-accion {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: #f2f0ec;
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--texto);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.drawer-item-controles .cantidad {
+    font-size: 16px;
+    font-weight: 800;
+    min-width: 20px;
+    text-align: center;
+}
+.btn-quitar { background: #fef2f2; color: #dc2626; }
+
+.drawer-desglose {
+    background: #faf8f5;
+    border-radius: 14px;
+    padding: 12px 16px;
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.desglose-fila {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    color: var(--gris);
+    font-weight: 500;
+}
+.desglose-fila strong { color: var(--texto); font-size: 14px; text-align: right; font-weight: 700; }
+.desglose-total {
+    border-top: 1px solid #ece7df;
+    padding-top: 8px;
+    font-size: 15px;
+    color: var(--texto);
+    font-weight: 800;
+}
+.desglose-total strong { font-size: 17px; font-weight: 900; }
+
+.btn-enviar {
+    width: 100%;
+    height: 58px;
+    border-radius: 16px;
+    background: #111;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 800;
+    margin-top: 12px;
+    box-shadow: 0 10px 26px rgba(17, 17, 17, 0.2);
+}
+.btn-enviar:disabled { opacity: 0.4; box-shadow: none; }
+
+/* ─── Modal de personalización ──────────────────────────── */
+.modal-fondo {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(17, 17, 17, 0.6);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+.modal-sheet {
+    width: 100%;
+    max-width: 560px;
+    background: #fff;
+    border-radius: 22px 22px 0 0;
+    max-height: 92dvh;
+    display: flex;
+    flex-direction: column;
+}
+.modal-entra { animation: fadeUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.modal-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 18px 18px 12px;
+    border-bottom: 1px solid #f2f0ec;
+}
+.modal-titulos { min-width: 0; }
+.modal-badge {
+    display: inline-block;
+    background: #e6f4f0;
+    color: #0e4c42;
+    font-size: 12px;
+    font-weight: 800;
+    border-radius: 999px;
+    padding: 3px 10px;
+    margin-bottom: 6px;
+}
+.modal-titulo { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+.modal-precio { font-size: 18px; font-weight: 900; color: var(--marca); }
+.modal-cuerpo { overflow-y: auto; padding: 14px 18px; }
+
+.opcion-grupo { margin-bottom: 16px; }
+.opcion-titulo { font-size: 15px; font-weight: 800; }
+.opcion-ayuda { font-size: 12px; color: var(--gris); margin: 2px 0 8px; }
+.opcion-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.opcion-chip {
+    border-radius: 999px;
+    padding: 9px 16px;
+    background: #f2f0ec;
+    border: 1.5px solid #ece7df;
+    color: #57534e;
+    font-size: 14px;
+    font-weight: 700;
+}
+.opcion-chip-activo { background: var(--marca); border-color: var(--marca); color: #fff; }
+
+.notas-input {
+    width: 100%;
+    margin-top: 8px;
+    background: #faf8f5;
+    border: 1.5px solid var(--borde);
+    border-radius: 14px;
+    padding: 10px 14px;
+    font-size: 15px;
+    color: var(--texto);
+    resize: vertical;
+}
+.notas-input:focus { outline: none; border-color: var(--marca); }
+
+.cantidad-fila {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+}
+.cantidad-label { font-size: 15px; font-weight: 800; }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper .btn-accion {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: #f2f0ec;
+    font-size: 20px;
+    font-weight: 900;
+    color: var(--texto);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.stepper .cantidad { font-size: 17px; font-weight: 800; min-width: 24px; text-align: center; }
+
+.modal-pie {
+    display: flex;
+    gap: 10px;
+    padding: 14px 18px calc(18px + var(--seguro-abajo));
+    border-top: 1px solid var(--borde);
+}
+.modal-pie .btn-secundario { flex: 1; }
+.modal-pie .btn-principal { flex: 2; }
+
+/* ─── Estados ───────────────────────────────────────────── */
+.cargando { text-align: center; color: var(--gris); padding: 40px 0; }
+.error { color: #b91c1c; font-size: 14px; font-weight: 600; padding: 8px 0; }
+.error-caja { margin: 12px 20px 0; background: #fef2f2; border-radius: 12px; padding: 12px; }
+
+/* ─── Pantalla de éxito / error de QR ───────────────────── */
+.exito {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 30px;
+    gap: 8px;
+}
+.exito-icono { font-size: 56px; margin-bottom: 8px; }
+.exito h1 { font-size: 26px; font-weight: 900; letter-spacing: -0.4px; }
+.exito-mesa { font-size: 18px; font-weight: 800; color: var(--marca); }
+.exito-cliente { font-size: 16px; font-weight: 800; color: var(--marca); }
+.exito-detalle { color: #475569; font-size: 15px; }
+.exito-nota { color: var(--gris); font-size: 14px; margin-top: 10px; }
+
+/* ─── Ajustes para teléfonos pequeños ───────────────────── */
+@media (max-width: 380px) {
+    .productos { padding: 12px 12px; padding-bottom: 130px; gap: 10px; }
+    .producto { gap: 10px; padding: 9px; }
+    .producto-img { width: 62px; height: 62px; font-size: 26px; }
+    .producto-nombre { font-size: 14px; }
+    .producto-precio { font-size: 14px; }
+    .barra-pedido-total { font-size: 15px; }
+}
+
+/* ════════════════════════════════════════════════════════════
+   MENÚ REDISEÑADO (framer-motion) — app de food delivery
+   Fondo claro minimalista, tarjetas blancas redondeadas, dock
+   oscuro flotante y microinteracciones animadas.
+   ════════════════════════════════════════════════════════════ */
+
+.app {
+    min-height: 100dvh;
+    background: #F8F9FA;
+    color: var(--texto);
+}
+
+/* ─── Header compacto con buscador y favoritos ───────────── */
+.menu-cabecera {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 8px;
+    background: rgba(248, 249, 250, 0.85);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.menu-cabecera-fila {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.menu-cabecera h1 {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.4px;
+    color: #141414;
+}
+.menu-cabecera-mesa {
+    font-size: 12px;
+    color: var(--gris);
+    font-weight: 500;
+    margin-top: 1px;
+}
+/* Acciones de la cabecera: favoritos y pedido. El carrito dejó de ser la
+   barra flotante de abajo (tapaba la última fila del menú) y vive aquí. */
+.menu-cabecera-acciones {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.btn-corazon, .btn-carrito {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #fff;
+    border: 1px solid rgba(0, 0, 0, 0.04);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, color 0.2s ease;
+}
+.btn-corazon:active { transform: scale(0.9); }
+.btn-corazon-activo { color: #ef4444; }
+.btn-corazon-activo svg { fill: currentColor; }
+/* El carrito se pinta oscuro (como la antigua barra) cuando hay algo pedido. */
+.btn-carrito { color: #18181b; }
+.btn-carrito:active { transform: scale(0.9); }
+.btn-carrito-lleno {
+    background: #18181b;
+    border-color: #18181b;
+    color: #fff;
+    box-shadow: 0 6px 18px rgba(24, 24, 27, 0.28);
+}
+.btn-carrito-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 19px;
+    text-align: center;
+    box-shadow: 0 0 0 2px rgba(248, 249, 250, 0.9);
+}
+
+.menu-buscar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 46px;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid rgba(0, 0, 0, 0.04);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    color: #9ca3af;
+}
+.menu-buscar input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: none;
+    font-size: 15px;
+    color: #141414;
+}
+.menu-buscar input::placeholder { color: #9ca3af; }
+.menu-buscar input::-webkit-search-cancel-button { display: none; }
+
+/* ─── Chips de categorías (pill que se desliza) ──────────── */
+.menu-chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 2px 16px 4px;
+    scrollbar-width: none;
+}
+.menu-chips::-webkit-scrollbar { display: none; }
+.chip-tab {
+    position: relative;
+    flex-shrink: 0;
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: #fff;
+    color: #57534e;
+    font-size: 13.5px;
+    font-weight: 600;
+    border: 1px solid rgba(0, 0, 0, 0.04);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+}
+.chip-tab-activo { color: #fff; }
+.chip-pill {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: #18181b;
+    z-index: 0;
+}
+.chip-texto { position: relative; z-index: 1; }
+
+/* ─── Grid de productos ──────────────────────────────────── */
+.productos-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    /* Sin barra flotante: el menú llega hasta abajo y sólo se reserva el
+       margen del gesto de inicio del móvil. */
+    padding: 4px 16px calc(28px + var(--seguro-abajo));
+}
+
+/* ─── Tarjeta de producto (blanca, bordes redondeados) ───── */
+.producto-card {
+    background: #fff;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid rgba(0, 0, 0, 0.03);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    display: flex;
+    flex-direction: column;
+}
+.producto-foto {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.producto-foto-emoji {
+    font-size: 52px;
+    line-height: 1;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.08));
+}
+.producto-foto-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.producto-favorito {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    transition: transform 0.15s ease, color 0.2s ease;
+}
+.producto-favorito:active { transform: scale(0.85); }
+.producto-favorito-activo { color: #ef4444; }
+.producto-favorito-activo svg { fill: currentColor; }
+
+.producto-cuerpo {
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+}
+.producto-card-nombre {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #141414;
+    line-height: 1.25;
+    cursor: pointer;
+}
+.producto-card-desc {
+    font-size: 11.5px;
+    color: var(--gris-claro);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 31px;
+}
+.producto-fila {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 6px;
+}
+.producto-card-precio {
+    font-size: 15px;
+    font-weight: 800;
+    color: #141414;
+    letter-spacing: -0.2px;
+}
+
+/* ─── Aviso de «ya está en el pedido» ────────────────────────
+   La tarjeta no lleva botones: se toca y se abre el detalle, que es donde
+   se agrega. Este aviso sólo dice que el plato ya está pedido y cuántos.
+   Ojo: `.stepper` (con `.btn-accion`) sigue en uso en ProductOptionsModal. */
+.producto-card-cantidad {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #18181b;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+/* ─── Dock flotante del carrito (cápsula oscura) ─────────── */
+.dock {
+    position: fixed;
+    left: 50%;
+    bottom: calc(16px + var(--seguro-abajo));
+    transform: translateX(-50%);
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    background: rgba(24, 24, 27, 0.94);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
+    max-width: calc(100% - 32px);
+}
+.dock-boton {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.85);
+    flex-shrink: 0;
+    transition: background 0.2s ease;
+}
+.dock-boton:active { background: rgba(255, 255, 255, 0.12); }
+.dock-centro {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 46px;
+    padding: 0 16px 0 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    margin: 0 4px;
+}
+.dock-bolsa {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.dock-badge {
+    position: absolute;
+    top: -7px;
+    right: -9px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: #84cc16;
+    color: #0b1a0a;
+    font-size: 10.5px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid rgba(24, 24, 27, 0.95);
+}
+.dock-total {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+}
+.dock-total-vacio {
+    color: rgba(255, 255, 255, 0.5);
+    font-weight: 500;
+}
+
+/* ─── Detalle de producto (bottom sheet) ─────────────────── */
+.detalle-fondo {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(10, 10, 12, 0.55);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+.detalle-sheet {
+    position: relative;
+    width: 100%;
+    max-width: 560px;
+    background: #fff;
+    border-radius: 28px 28px 0 0;
+    padding: 6px 20px calc(20px + var(--seguro-abajo));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 90dvh;
+    overflow-y: auto;
+}
+.detalle-agarre {
+    width: 44px;
+    height: 5px;
+    border-radius: 3px;
+    background: #e5e5ea;
+    margin: 4px auto 2px;
+}
+.detalle-cerrar {
+    position: absolute;
+    top: 18px;
+    right: 16px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #52525b;
+    z-index: 2;
+}
+.detalle-foto {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    border-radius: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 92px;
+    overflow: hidden;
+}
+.detalle-foto span {
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.1));
+}
+.detalle-foto-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.detalle-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.detalle-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: #f4f4f5;
+    color: #3f3f46;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+.detalle-titulo {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.4px;
+    color: #141414;
+}
+.detalle-desc {
+    font-size: 14px;
+    color: var(--gris);
+    line-height: 1.5;
+}
+.detalle-precio {
+    font-size: 22px;
+    font-weight: 800;
+    color: #141414;
+    letter-spacing: -0.3px;
+}
+.detalle-agregar {
+    width: 100%;
+    height: 56px;
+    border-radius: 999px;
+    background: #18181b;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    margin-top: 4px;
+    box-shadow: 0 10px 24px rgba(24, 24, 27, 0.28);
+}
+
+/* ─── Miniatura volando al carrito ───────────────────────── */
+.fly-item {
+    width: 100%;
+    height: 100%;
+    border-radius: 13px;
+    border: 2px solid #fff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+}
+
+/* Ajustes para teléfonos pequeños (menú rediseñado) */
+@media (max-width: 380px) {
+    .productos-grid { padding: 4px 12px calc(24px + var(--seguro-abajo)); gap: 12px; }
+    .producto-foto-emoji { font-size: 46px; }
+    .producto-card-nombre { font-size: 13.5px; }
+    .producto-card-desc { font-size: 11px; min-height: 29px; }
+    .producto-card-precio { font-size: 14px; }
+    .dock { bottom: calc(10px + var(--seguro-abajo)); }
+}
+
+/* ════════════════════════════════════════════════════════════
+   SPLASH DE ENTRADA — iris circular blanco/naranja + llegada
+
+   UNA sola línea de tiempo de 3200 ms para todas las animaciones: cada
+   keyframe lleva el porcentaje del tramo en el que entra. Los números
+   salen de `utils/splash.js` (DURACION_TOTAL_MS = 3200):
+
+     0 %          →  6.25 %   inicial:    pantalla blanca, marca negra
+     6.25 %       → 28.13 %   cierre:     el iris se cierra → naranja
+     28.13 %      → 65.63 %   llegada:    las letras llegan desde sus lados
+     65.63 %      → 84.38 %   apertura:   el iris se abre → blanco otra vez
+     84.38 %      → 90.63 %   (se sostiene el blanco, con la marca negra)
+     90.63 %      → 100 %     salida:     fundido + deslizamiento
+
+   `test/splash.test.js` comprueba que estos porcentajes y los 3200 ms
+   sigan cuadrando con las constantes de `utils/splash.js`.
+   ════════════════════════════════════════════════════════════ */
+
+.splash {
+    position: fixed;
+    inset: 0;
+    z-index: 60;                 /* por encima del drawer (20) y los modales (30) */
+    overflow: hidden;            /* la marca deslizándose no puede dar scroll */
+    background-color: #ff911f;   /* asoma por debajo de la capa blanca */
+    /* Se bloquean los toques mientras tapa la pantalla… */
+    pointer-events: auto;
+    animation: splash-fin 3200ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+/* …y se sueltan al empezar la salida: a partir de aquí el menú se puede
+   tocar y desplazar aunque el fundido siga en curso. */
+.splash-salida { pointer-events: none; }
+
+/* Las DOS capas de la animación: la de abajo (NARANJA de la marca, con la
+   marca en blanco) y la de arriba (blanca, con la marca en negro), que es
+   la que recorta el iris. Las dos centran la marca con grid, en la misma
+   celda.
+   OJO con la celda: tiene que ser `100% / 100%` (del tamaño de la ventana).
+   Si se deja que la dimensione el contenido, la marca queda centrada
+   sobre ESA fila y aparece desplazada. */
+.splash-oscuro,
+.splash-claro {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template: 100% / 100%;
+    place-items: center;
+}
+/* El naranja de la marca: es el «fondo negro» del video, cambiado por el
+   color de la casa. Se elige el naranja saturado y, encima, la marca va
+   blanca con una sombra cálida muy suave (ver `.splash-nombre`), que es lo
+   que hace que el blanco se lea sin ensuciarlo. */
+.splash-oscuro { background-color: #ff911f; }
+.splash-claro {
+    background-color: #fff;
+    /* El iris: empieza cubriéndolo todo, se cierra hasta desaparecer y se
+       vuelve a abrir. 150vmax cubre la esquina más lejana en cualquier
+       pantalla (con una cuadrada harían falta ~71vmax). */
+    clip-path: circle(150vmax at 50% 50%);
+    animation: splash-iris 3200ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+/* ─── La marca: emblema + rótulo «IBIZA» ───────────────────
+   Se repite en las dos capas con la misma medida (para que el iris pase
+   por encima sin que nada se mueva); el color lo pone la capa: blanca en
+   la de abajo (sobre el naranja) y negra en la de arriba (sobre blanco). */
+.splash-marca {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(8px, 2.4vmin, 22px);
+    padding: 0 8vw;
+    text-align: center;
+}
+.splash-emblema {
+    display: block;
+    width: clamp(72px, 42vmin, 320px);
+    height: auto;
+    /* El PNG dorado se convierte en silueta: blanca sobre la capa negra y
+       negra sobre la capa blanca. */
+    filter: brightness(0) invert(1);
+}
+/* La silueta blanca sobre el naranja lleva una sombra cálida: le da cuerpo
+   y la despega del fondo sin recurrir a un contorno. */
+.splash-oscuro .splash-emblema {
+    filter: brightness(0) invert(1) drop-shadow(0 10px 20px rgba(120, 45, 0, 0.28));
+}
+.splash-marca-clara .splash-emblema { filter: brightness(0); }
+
+.splash-nombre {
+    display: flex;               /* cada letra es una caja que llega volando */
+    gap: 0.12em;
+    font-size: clamp(32px, 20vmin, 150px);
+    font-weight: 900;
+    line-height: 1;
+    color: #fff;
+}
+.splash-marca-clara .splash-nombre { color: #0a0a0a; }
+/* El blanco se lee sobre el naranja por la sombra, no por cambiarle el color
+   a la tinta: sigue siendo blanco puro (ver el comentario del naranja). */
+.splash-oscuro .splash-nombre { text-shadow: 0 0.05em 0.5em rgba(120, 45, 0, 0.42); }
+
+/* ─── La llegada: cómo aparece la marca sobre el naranja ───
+   Cada letra LLEGA volando desde su propio lado (`--dx`/`--dy`/`--rot`, que
+   escribe en línea el componente) con un desenfoque que se disipa al
+   aterrizar; el emblema cae desde arriba. El retraso escalonado también va
+   en línea desde el componente. Sólo en la capa de abajo: la de arriba se
+   ve entera desde el primer fotograma, como en el video de referencia. */
+.splash-letra,
+.splash-pieza {
+    display: inline-block;
+}
+.splash-oscuro .splash-letra,
+.splash-oscuro .splash-pieza {
+    opacity: 0;
+}
+.splash-oscuro .splash-letra {
+    animation: splash-llega 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.splash-oscuro .splash-pieza {
+    animation: splash-llega-pieza 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ─── Keyframes del splash ──────────────────────────────── */
+
+/* El iris: sostiene el blanco, se cierra hasta desaparecer (queda el
+   naranja, con la marca blanca apareciendo por detrás) y se vuelve a abrir.
+   150vmax cubre siempre la esquina más lejana. */
+@keyframes splash-iris {
+    0%      { clip-path: circle(150vmax at 50% 50%); }
+    6.25%   { clip-path: circle(150vmax at 50% 50%); }
+    28.13%  { clip-path: circle(0vmin at 50% 50%); }
+    65.63%  { clip-path: circle(0vmin at 50% 50%); }
+    84.38%  { clip-path: circle(150vmax at 50% 50%); }
+    100%    { clip-path: circle(150vmax at 50% 50%); }
+}
+
+/* La llegada de cada letra: arranca desplazada hacia su lado, girada y
+   desenfocada, y aterriza en su sitio. La opacidad sube antes que el vuelo
+   (55 %) para que el desenfoque se disipe mientras todavía se mueve. */
+@keyframes splash-llega {
+    0%   {
+        opacity: 0;
+        transform: translate(var(--dx, 0em), var(--dy, -0.8em)) rotate(var(--rot, 0deg)) scale(0.72);
+        filter: blur(10px);
+    }
+    55%  { opacity: 1; filter: blur(0); }
+    100% {
+        opacity: 1;
+        transform: translate(0em, 0em) rotate(0deg) scale(1);
+        filter: blur(0);
+    }
+}
+
+/* El emblema no gira ni viaja de lado: cae desde arriba y se enfoca. */
+@keyframes splash-llega-pieza {
+    0%   { opacity: 0; transform: translateY(-34px) scale(0.88); filter: blur(12px); }
+    55%  { opacity: 1; filter: blur(0); }
+    100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+/* El bloque entero: sostiene el blanco con la marca negra y, al final, se
+   desvanece subiendo un poco para dar paso al menú (que también es
+   blanco, así que el relevo no se nota). */
+@keyframes splash-fin {
+    0%      { opacity: 1; transform: translateY(0); }
+    90.63%  { opacity: 1; transform: translateY(0); }
+    100%    { opacity: 0; transform: translateY(-5%); }
+}
+
+/* En apaisado el `vmin` es la altura: con 14vmin el rótulo se sale de lo
+   ancho en pantallas bajas. Se ajusta el tamaño del nombre. */
+@media (min-aspect-ratio: 1 / 1) {
+    .splash-nombre { font-size: clamp(34px, 16vmin, 150px); }
+    .splash-emblema { width: clamp(64px, 32vmin, 260px); }
+}

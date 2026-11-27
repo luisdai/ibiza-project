@@ -1,0 +1,43 @@
+# ─── Binarios y artefactos de build ─────────────────────────────
+# Se regeneran: APK (npm run build:apk), instalador del servidor
+# (npm run build:installer) y ejecutables de pkg (build:runner).
+node_modules/
+dist/
+dist-exe/
+dist-installer/
+apk/
+*.apk
+*.exe
+*.msi
+cloudflared-windows-amd64.msi
+restaurante-app/backend.zip
+
+# JDK que descarga el build de Android (frontend-tablet/.jdk): ~300 MB,
+# se vuelve a bajar solo. Nunca al repositorio.
+.jdk/
+.gradle/
+
+# ─── Secretos y credenciales ────────────────────────────────────
+# La clave de firma del APK y sus contraseñas NO van al repositorio.
+.env
+.env.local
+.env.*.local
+*.jks
+*.keystore
+keystore.properties
+
+# ─── Estado de herramientas ─────────────────────────────────────
+.freebuff/
+.cloud-attachments/
+
+# ─── Base de datos local (SQLite del servidor) ──────────────────
+# Los respaldos y el WAL son estado de la instalación, no código.
+*.db
+*.db-wal
+*.db-shm
+respaldos/
+
+# ─── Ruido del sistema ──────────────────────────────────────────
+*.log
+.DS_Store
+Thumbs.db

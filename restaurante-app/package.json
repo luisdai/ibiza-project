@@ -1,0 +1,24 @@
+{
+  "name": "restaurante-ibizi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IBIZA Restaurante — monorepo: backend, tablet (APK) y menú QR del cliente",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup:network": "node scripts/setup-network.js",
+    "tunnel": "node scripts/setup-network.js --tunnel",
+    "server": "node backend/scripts/setup-client-laptop.js --server",
+    "service:install": "node backend/scripts/setup-client-laptop.js --setup",
+    "service:uninstall": "node backend/scripts/setup-client-laptop.js --uninstall",
+    "publicar:menu": "node scripts/publicar-menu.js",
+    "fotos:asignar": "node backend/scripts/asignar-fotos.js",
+    "fotos:reparar": "node backend/scripts/reparar-fotos.js",
+    "build:prod": "node scripts/build-production.js",
+    "build:installer": "node scripts/build-installer.js",
+    "preview:tablet": "node scripts/serve-preview.js frontend-tablet/dist 8090",
+    "preview:qr": "node scripts/serve-preview.js web-qr-client/dist 8092",
+    "verificar:sync": "node backend/scripts/verificar-sync.js"
+  }
+}

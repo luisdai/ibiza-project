@@ -1,0 +1,78 @@
+rules_version = '2';
+
+// ============================================================
+//  firestore.rules — quién puede leer y escribir el menú
+//
+//  El menú del cliente se lee DIRECTAMENTE de Firestore, así que:
+//
+//    · LECTURA  → abierta a cualquiera (el cliente no inicia sesión; el
+//                 menú es público, como la carta de la puerta).
+//    · ESCRITURA → sólo desde el servidor del restaurante. Nadie con la
+//                 clave pública del bundle web debe poder cambiar precios.
+//
+//  ► Desplegar estas reglas:
+//        cd web-qr-client
+//        npx firebase login
+//        npx firebase deploy --only firestore:rules
+//
+//  ► Para que el backend pueda escribir con `request.auth != null` hay que
+//    darle una credencial (backend/.env o %PROGRAMDATA%\IbiziServer\.env):
+//
+//        FIRESTORE_SYNC_EMAIL=sync@ibiza-menu.local
+//        FIRESTORE_SYNC_PASSWORD=<contraseña del usuario>
+//
+//    Esa cuenta se crea UNA vez con la API de Auth de Firebase (no hace
+//    falta la consola):
+//
+//      curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=<API_KEY>" \
+//        -H "Content-Type: application/json" \
+//        -d '{"email":"sync@ibiza-menu.local","password":"<contraseña>","returnSecureToken":true}'
+//
+//  ► MIENTRAS NO HAYA CREDENCIAL (migración): el backend escribe sin
+//    autenticarse y estas reglas lo bloquearían. Para el arranque está
+//    permitido el modo abierto; vuelve a `request.auth != null` (o borra
+//    el bloque abierto) en cuanto exista el usuario de sincronización.
+//    El endpoint `POST /api/v1/config/firestore/probar` dice si la
+//    escritura pasa o no.
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Menú público: lectura para todos ────────────────────
+    match /categorias/{categoria} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    match /productos/{producto} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // ─── Miniaturas de las fotos de producto ─────────────────
+    // Un documento por producto con su foto comprimida (ver
+    // backend/src/services/miniaturas.js). Es lo que hace que una foto
+    // subida en el restaurante se vea en el menú de internet sin esperar a
+    // que se vuelva a publicar el sitio: el precio viaja por Firestore y la
+    // foto ahora también. El menú la pide SÓLO cuando la foto del sitio no
+    // está, así que no reemplaza a la original.
+    match /fotos/{producto} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Documentos de configuración (config/tasas): lectura pública, porque
+    // el menú necesita la tasa para mostrar los precios en pesos.
+    match /config/{documento} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Todo lo demás (pedidos, comandas, datos de clientes…) NO vive aquí y
+    // queda cerrado por defecto.
+    match /{documento=**} {
+      allow read, write: if false;
+    }
+  }
+}

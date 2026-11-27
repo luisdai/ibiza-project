@@ -1,0 +1,3 @@
+# ─── Artefactos de packaging (se regeneran con npm run build:installer) ───
+dist-exe/
+dist-installer/
