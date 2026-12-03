@@ -41,3 +41,10 @@ respaldos/
 *.log
 .DS_Store
 Thumbs.db
+
+# ─── Entregables que SÍ se publican ─────────────────────────────
+# Copias de la APK y del instalador para descargarlas desde GitHub.
+# Los originales de build (dist-exe/, dist-installer/, apk/) siguen
+# fuera del repositorio: aquí solo entra la copia ya terminada.
+!descargas/*.apk
+!descargas/*.exe
