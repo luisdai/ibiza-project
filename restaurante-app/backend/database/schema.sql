@@ -83,6 +83,34 @@ CREATE TABLE IF NOT EXISTS productos (
     creado_en    TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
+-- ─── Historial de precios de venta ────────────────────────
+-- Cada cambio de precio deja una fila con las DOS vistas del importe:
+-- `precio_cop` (lo que se cobra) y `precio_usd` (la referencia en dólares
+-- con la tasa de ESE momento). El precio en dólares es el que manda al
+-- recalcular: si el menú se armó con la tasa 3.100 y después la tasa pasa a
+-- 3.400, los precios NO se mueven en dólares; el peso se vuelve a calcular
+-- desde esa referencia (`POST /productos/recalcular-precios`) y el cambio
+-- queda como una fila más, con motivo 'recalculo'.
+-- `nombre_producto` es un snapshot: el historial sobrevive aunque el
+-- producto se borre (igual que las comandas).
+CREATE TABLE IF NOT EXISTS historial_precios (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    producto_id     INTEGER REFERENCES productos(id) ON DELETE SET NULL,
+    nombre_producto TEXT    NOT NULL,
+    precio_cop      REAL    NOT NULL CHECK (precio_cop >= 0),
+    precio_usd      REAL    NOT NULL CHECK (precio_usd >= 0),
+    tasa_usd_cop    REAL    NOT NULL CHECK (tasa_usd_cop > 0),
+    motivo          TEXT    NOT NULL DEFAULT 'manual'
+                    CHECK (motivo IN ('inicial','manual','recalculo')),
+    usuario_id      INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    creado_en       TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+-- El historial se lee por producto (última referencia) y por los últimos
+-- movimientos del local: este índice cubre las dos consultas.
+CREATE INDEX IF NOT EXISTS idx_historial_precios_producto
+    ON historial_precios (producto_id, id);
+
 -- ─── Órdenes (cuenta abierta por mesa) ──────────────────────
 -- `personas`: comensales declarados al abrir la mesa; sirve para dividir
 -- la cuenta en partes iguales.

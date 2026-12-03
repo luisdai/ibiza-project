@@ -23,6 +23,16 @@ const { corsPolicy } = require('./middlewares/cors');
 
 const app = express();
 
+// ─── Sin ETag en las respuestas JSON ────────────────────────
+// Express ponía ETag y el navegador revalidaba: la segunda consulta a
+// /tasas volvía 304 «not modified», SIN cuerpo. La tablet usa axios, que
+// trata cualquier estado fuera de 2xx como error, así que Configuración
+// mostraba «Request failed with status code 304» y se quedaba sin la tasa
+// del día (y sin nada de lo que cuelga de ella). Un API consumido por la
+// app y por el menú QR no gana nada con 304: aquí cada lectura llega
+// completa y fresca.
+app.disable('etag');
+
 // ─── Detrás del túnel (Cloudflare) ───────────────────────────
 // `cloudflared` corre en la MISMA laptop y conecta por loopback, así que
 // con 'loopback' Express lee la IP real del cliente de X-Forwarded-For (y

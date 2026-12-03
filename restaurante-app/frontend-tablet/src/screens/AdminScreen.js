@@ -126,7 +126,13 @@ export default function AdminScreen({ navigation }) {
     const enNavBar = (clave) => {
         switch (clave) {
             case 'mesas':
-                navigation.goBack();
+                // Directo al mapa (Reportes también se abre desde el menú).
+                navigation.navigate('Tables');
+                break;
+            case 'menu':
+                // Igual que en Configuración: faltaba el caso y el riel no
+                // llevaba al menú desde Reportes.
+                navigation.navigate('Menu', { mesa: null, ordenId: null });
                 break;
             case 'config':
                 navigation.navigate('Config');

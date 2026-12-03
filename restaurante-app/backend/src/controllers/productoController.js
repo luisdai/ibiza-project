@@ -15,6 +15,7 @@
 const productoModel = require('../models/productoModel');
 const categoriaModel = require('../models/categoriaModel');
 const tasaModel = require('../models/tasaModel');
+const historialPrecioModel = require('../models/historialPrecioModel');
 const firestoreSync = require('../services/firestoreSync');
 const imagenesCloud = require('../services/imagenesCloud');
 const { validarMiniatura } = require('../services/miniaturas');
@@ -50,18 +51,19 @@ function validarDescripcion(valor) {
 // Precio en pesos: se acepta número o texto con coma decimal. También se
 // acepta el punto o el espacio de los miles («26.000» / «26 000»), que es
 // como la gente escribe los pesos.
+// «26.000» / «26000» / «6,50» → número. Si TODOS los separadores son de
+// miles (grupos de 3) se quitan: «3.400» son tres mil cuatrocientos, no 3,4
+// (en pesos esa diferencia es enorme). Si hay un último grupo de 1-2
+// dígitos, el separador es decimal: «6,50» = 6.5.
+function parsearNumero(valor) {
+    if (typeof valor !== 'string') return Number(valor);
+    const limpio = valor.trim().replace(/\s/g, '');
+    const miles = /^\d{1,3}([.,]\d{3})+$/.test(limpio);
+    return Number(miles ? limpio.replace(/[.,]/g, '') : limpio.replace(',', '.'));
+}
+
 function validarNumeroPrecio(valor) {
-    let numero;
-    if (typeof valor === 'string') {
-        const limpio = valor.trim().replace(/\s/g, '');
-        // Si TODOS los separadores son de miles (grupos de 3), se quitan:
-        // «26.000» = 26000. Si hay un último grupo de 1-2 dígitos, el
-        // separador es decimal: «6,50» = 6.5.
-        const miles = /^\d{1,3}([.,]\d{3})+$/.test(limpio);
-        numero = Number(miles ? limpio.replace(/[.,]/g, '') : limpio.replace(',', '.'));
-    } else {
-        numero = Number(valor);
-    }
+    const numero = parsearNumero(valor);
     if (!Number.isFinite(numero)) throw ApiError.badRequest('El precio debe ser un número');
     if (numero < 0) throw ApiError.badRequest('El precio no puede ser negativo');
     if (numero > MAX_PRECIO_COP) throw ApiError.badRequest('El precio es demasiado alto');
@@ -98,6 +100,43 @@ function espejoUsd(precioCop) {
     const tasa = tasaDe('COP', tasas);
     if (!tasa) return redondear(precioCop);
     return redondear(precioCop / tasa);
+}
+
+// Tasa del peso (pesos por 1 USD) para recalcular precios.
+function validarTasaCop(valor) {
+    const tasa = parsearNumero(valor);
+    if (!Number.isFinite(tasa) || tasa <= 0) {
+        throw ApiError.badRequest('La tasa del peso debe ser un número mayor que 0');
+    }
+    if (tasa > MAX_PRECIO_COP) throw ApiError.badRequest('La tasa del peso es demasiado alta');
+    return tasa;
+}
+
+// Tasa del peso que se está usando hoy en el menú.
+function tasaCopDeHoy() {
+    const { tasas } = tasaModel.tasasDeHoy();
+    const tasa = tasaDe('COP', tasas);
+    return tasa && tasa > 0 ? tasa : null;
+}
+
+// Deja el precio en el historial con su referencia en dólares (la tasa del
+// día). Se llama en cada alta y en cada cambio de precio: es la memoria que
+// permite recalcular en pesos cuando la tasa cambie sin mover el dólar.
+function registrarPrecio(producto, { motivo = 'manual', usuarioId = null, precioUsd = null } = {}) {
+    if (!producto) return null;
+    const cop = Number(producto.precio_cop);
+    if (!Number.isFinite(cop) || cop <= 0) return null;
+    const tasa = tasaCopDeHoy();
+    if (tasa == null) return null;
+    return historialPrecioModel.registrar({
+        productoId: producto.id,
+        nombreProducto: producto.nombre,
+        precioCop: cop,
+        precioUsd: precioUsd != null ? precioUsd : cop / tasa,
+        tasaUsdCop: tasa,
+        motivo,
+        usuarioId,
+    });
 }
 
 // Imagen: ruta local que sirve /uploads o una URL http(s). Vacío = sin imagen.
@@ -244,6 +283,10 @@ function crear(req, res) {
         disponible: body.disponible === 0 ? 0 : 1,
     });
 
+    // Primer precio del producto: queda en el historial con su referencia
+    // en dólares, que es la que se conservará si cambia la tasa.
+    registrarPrecio(producto, { motivo: 'inicial', usuarioId: req.user?.id });
+
     // La categoría también: si nació en este alta, su documento tiene que
     // existir en Firestore o el producto quedaría fuera del menú público.
     firestoreSync.sincronizarCategoriaEnSegundoPlano(categoria);
@@ -321,6 +364,12 @@ function actualizar(req, res) {
 
     const producto = productoModel.actualizar(id, campos);
 
+    // Si el dueño cambió el precio a mano, el historial guarda el nuevo
+    // importe con su referencia en dólares (la tasa del día).
+    if (campos.precio_cop !== undefined && Number(actual.precio_cop) !== Number(producto.precio_cop)) {
+        registrarPrecio(producto, { motivo: 'manual', usuarioId: req.user?.id });
+    }
+
     firestoreSync.sincronizarProductoEnSegundoPlano(producto);
     // Cambiar la foto por una de la galería del servidor también la publica
     // en el menú del cliente (sólo actúa si la ruta es local).
@@ -353,6 +402,128 @@ function eliminar(req, res) {
             : `${producto.nombre} se quitó del menú`,
         producto_id: id,
         usos,
+    });
+}
+
+// ─── GET /api/v1/productos/historial-precios  (admin) ───────
+// Cada precio guardado con su referencia en dólares y la tasa del momento.
+// Sin `producto_id` devuelve los últimos movimientos de todo el menú.
+function historialPrecios(req, res) {
+    let productoId = null;
+    if (req.query.producto_id !== undefined && req.query.producto_id !== '') {
+        productoId = Number(req.query.producto_id);
+        if (!Number.isInteger(productoId) || productoId <= 0) {
+            throw ApiError.badRequest('ID de producto inválido');
+        }
+    }
+    return res.json({
+        ok: true,
+        producto_id: productoId,
+        historial: historialPrecioModel.listar({ productoId, limite: req.query.limite }),
+    });
+}
+
+// ─── POST /api/v1/productos/recalcular-precios  (admin) ─────
+// Cambió la tasa del peso (p. ej. de 3.100 a 3.400). Los precios NO se
+// mueven en dólares: cada producto conserva la referencia en USD de su
+// última fila del historial y desde ahí se calcula el precio en pesos con
+// la tasa NUEVA. La respuesta trae, producto por producto, lo que había y
+// lo que quedó, para que el dueño lo revise en pantalla.
+function recalcularPrecios(req, res) {
+    const body = req.body ?? {};
+    const { fecha, tasas } = tasaModel.tasasDeHoy();
+    const tasaAnterior = tasaDe('COP', tasas);
+
+    const traeTasa = body.tasa_cop !== undefined && body.tasa_cop !== null && body.tasa_cop !== '';
+    const tasaNueva = traeTasa ? validarTasaCop(body.tasa_cop) : tasaAnterior;
+    if (!Number.isFinite(tasaNueva) || tasaNueva <= 0) {
+        throw ApiError.badRequest('Indica la tasa del peso (pesos por 1 USD)');
+    }
+
+    // La tasa nueva se guarda primero: si no, las vistas en dólares del
+    // menú seguirían saliendo con la vieja y el dueño vería dos números.
+    if (tasaNueva !== tasaAnterior) {
+        tasaModel.upsertTasa({ moneda: 'COP', tasa: tasaNueva, fecha });
+        const { tasas: renovadas } = tasaModel.tasasDeHoy(fecha);
+        firestoreSync.sincronizarTasasEnSegundoPlano(renovadas, fecha);
+    }
+
+    const referencias = historialPrecioModel.referencias();
+    const productos = productoModel.listarTodos().filter((p) => Number(p.precio_cop) > 0);
+    const usuarioId = req.user?.id ?? null;
+    const cambios = [];
+
+    for (const producto of productos) {
+        const anterior = Number(producto.precio_cop);
+        const referencia = referencias.get(producto.id);
+        const usd = referencia && Number(referencia.precio_usd) > 0
+            ? Number(referencia.precio_usd)
+            : anterior / tasaNueva;
+
+        // Producto sin historial (base recién migrada): su precio de hoy es
+        // la referencia en dólares; se registra y no se mueve.
+        const sinHistorial = !referencia;
+        const nuevoCop = sinHistorial ? Math.round(anterior) : Math.round(usd * tasaNueva);
+        const cambio = nuevoCop !== Math.round(anterior);
+
+        if (cambio) {
+            const actualizado = productoModel.actualizar(producto.id, {
+                precio_cop: nuevoCop,
+                precio_usd: redondear(nuevoCop / tasaNueva),
+            });
+            historialPrecioModel.registrar({
+                productoId: producto.id,
+                nombreProducto: actualizado?.nombre ?? producto.nombre,
+                precioCop: nuevoCop,
+                precioUsd: usd,
+                tasaUsdCop: tasaNueva,
+                motivo: 'recalculo',
+                usuarioId,
+            });
+            // El menú del cliente (QR) se publica en segundo plano.
+            firestoreSync.sincronizarProductoEnSegundoPlano(actualizado);
+        } else if (sinHistorial) {
+            registrarPrecio(producto, { motivo: 'inicial', usuarioId, precioUsd: usd });
+        }
+
+        cambios.push({
+            producto_id: producto.id,
+            nombre: producto.nombre,
+            precio_cop_anterior: Math.round(anterior),
+            precio_cop_nuevo: nuevoCop,
+            diferencia_cop: nuevoCop - Math.round(anterior),
+            precio_usd: redondear(usd),
+            // Dólares de referencia con toda su precisión y la tasa con la
+            // que se guardaron: es la cuenta que se muestra en pantalla
+            // (16.000 @ 3.100 = 5,1613 USD → × 3.400 = 17.548).
+            precio_usd_referencia: usd,
+            tasa_referencia: referencia ? Number(referencia.tasa_usd_cop) : tasaNueva,
+            cambio,
+            sin_historial: sinHistorial,
+        });
+    }
+
+    const actualizados = cambios.filter((c) => c.cambio);
+    const resumen = {
+        productos: cambios.length,
+        actualizados: actualizados.length,
+        cambiados: actualizados.length,
+        tasa_anterior: tasaAnterior,
+        tasa_nueva: tasaNueva,
+        total_cop_antes: cambios.reduce((a, c) => a + c.precio_cop_anterior, 0),
+        total_cop_despues: cambios.reduce((a, c) => a + c.precio_cop_nuevo, 0),
+        total_usd: redondear(cambios.reduce((a, c) => a + c.precio_usd, 0)),
+    };
+
+    return res.json({
+        ok: true,
+        mensaje: actualizados.length
+            ? `${actualizados.length} precio${actualizados.length === 1 ? '' : 's'} recalculado${actualizados.length === 1 ? '' : 's'} con la tasa ${tasaNueva} (sin mover el precio en dólares)`
+            : `Los ${cambios.length} precios ya estaban calculados con la tasa ${tasaNueva}: el precio en dólares no se mueve y en pesos quedan igual`,
+        tasa_usd_cop: tasaNueva,
+        fecha,
+        resumen,
+        cambios,
     });
 }
 
@@ -453,6 +624,8 @@ module.exports = {
     crear,
     actualizar,
     eliminar,
+    recalcularPrecios,
+    historialPrecios,
     listarCategorias,
     crearCategoria,
     actualizarCategoria,

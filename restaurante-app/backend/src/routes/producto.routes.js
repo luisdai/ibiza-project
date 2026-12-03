@@ -13,6 +13,13 @@ router.use(authJWT);
 router.get('/', productoController.listar);
 router.get('/categorias', productoController.listarCategorias);
 
+// Historial de precios de venta: cada cambio con su referencia en dólares.
+// Va antes de la ruta genérica para que no la confunda con un producto.
+router.get('/historial-precios', productoController.historialPrecios);
+// Recalcular el precio en pesos desde el historial cuando cambia la tasa
+// del día: los precios en dólares se mantienen (solo admin).
+router.post('/recalcular-precios', requireRol('admin'), productoController.recalcularPrecios);
+
 router.post('/', requireRol('admin'), productoController.crear);
 // «Si la categoría no está, que se pueda crear»: se crea sola al dar de
 // alta un producto con `categoria_nombre`, o desde aquí explícitamente.

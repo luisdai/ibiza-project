@@ -31,6 +31,7 @@ import {
 import { OPCIONES_ANCHO_PAPEL } from '../utils/documentoTicket.mjs';
 import { miniaturaDe } from '../services/miniaturas';
 import { getApiOrigen } from '../config';
+import { formatear } from '../utils/moneda';
 import NavBar, { ANCHO_NAV } from '../components/NavBar';
 import ColorPicker from '../components/ColorPicker';
 import UserAvatar from '../components/UserAvatar';
@@ -67,6 +68,30 @@ function momento(iso) {
     } catch {
         return d.toISOString().slice(0, 16).replace('T', ' ');
     }
+}
+
+// «3.400» / «3400» / «3.412,5» → número. Los separadores de miles se
+// quitan: en pesos «3.400» son tres mil cuatrocientos (no 3,4).
+function aNumero(texto) {
+    const limpio = String(texto ?? '').trim().replace(/\s/g, '');
+    if (!limpio) return NaN;
+    if (/^\d{1,3}([.,]\d{3})+$/.test(limpio)) return Number(limpio.replace(/[.,]/g, ''));
+    return Number(limpio.replace(',', '.'));
+}
+
+// Dólares de referencia con la precisión real del precio guardado: 16.000
+// pesos a 3.100 son 5,1613 US$ (no 5,16), y de ahí salen los 17.548 que se
+// cobran al recalcular a 3.400. Así la cuenta de la pantalla cuadra.
+function dolaresReferencia(valor) {
+    const n = Number(valor);
+    if (!Number.isFinite(n)) return '—';
+    return n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
+}
+
+// Tasa con separador de miles (3.100), como se escribe en Venezuela.
+function tasaTexto(valor) {
+    const n = Number(valor);
+    return Number.isFinite(n) ? n.toLocaleString('es-VE') : '—';
 }
 
 // Monedas editables de la tasa de cambio (USD es la base y no se edita)
@@ -423,6 +448,18 @@ export default function ConfigScreen({ navigation }) {
     const [guardandoTasa, setGuardandoTasa] = useState(null);
     const [mensajeTasa, setMensajeTasa] = useState(null);
 
+    // ─── Historial de precios de venta ───────────────────────
+    // Cada precio se guarda en pesos Y en dólares (con la tasa de ese día).
+    // Si la tasa cambia, el dólar se conserva y el peso se recalcula desde
+    // ese historial: aquí se dispara el recálculo y el resultado se pinta
+    // EN PANTALLA, producto por producto, para poder revisarlo.
+    const [tasaNuevaInput, setTasaNuevaInput] = useState('');
+    const [recalculando, setRecalculando] = useState(false);
+    const [resultadoRecalculo, setResultadoRecalculo] = useState(null); // { resumen, cambios }
+    const [historialPrecios, setHistorialPrecios] = useState(null);     // filas del historial
+    const [cargandoHistorial, setCargandoHistorial] = useState(false);
+    const [mensajeHistorial, setMensajeHistorial] = useState(null);     // { tipo, texto }
+
     // Servidor / conexión (offline, hotspot)
     const estadoServidor = useServerStore((s) => s.estado);
     const modoLocal = useServerStore((s) => s.modoLocal);
@@ -549,6 +586,70 @@ export default function ConfigScreen({ navigation }) {
             setGuardandoTasa(null);
         }
     };
+
+    // ─── Historial de precios de venta ───────────────────────
+    const cargarHistorialPrecios = async () => {
+        setCargandoHistorial(true);
+        try {
+            const { data } = await api.get('/productos/historial-precios', { params: { limite: 40 } });
+            setHistorialPrecios(data.historial || []);
+            setMensajeHistorial(null);
+        } catch (e) {
+            setHistorialPrecios(null);
+            setMensajeHistorial({
+                tipo: 'error',
+                texto: mensajeError(e, 'No se pudo leer el historial de precios'),
+            });
+        } finally {
+            setCargandoHistorial(false);
+        }
+    };
+
+    // Recalcula el precio en PESOS desde la referencia en dólares del
+    // historial con la tasa nueva. El servidor también guarda la tasa del
+    // día, y devuelve el antes/después de cada producto.
+    const recalcularPrecios = async () => {
+        if (recalculando) return;
+        // Campo vacío = aplicar la tasa que el servidor tiene registrada hoy.
+        // Antes se mandaba la que cargó esta pantalla, y si la tasa se había
+        // cambiado desde otra tablet o desde el servidor local, esa copia
+        // vieja devolvía la tasa atrás y los pesos parecían no moverse.
+        const texto = String(tasaNuevaInput ?? '').trim();
+        const tasa = texto === '' ? null : aNumero(texto);
+        if (tasa != null && !(Number.isFinite(tasa) && tasa > 0)) {
+            setMensajeHistorial({ tipo: 'error', texto: 'Escribe la tasa nueva del peso (pesos por 1 USD)' });
+            return;
+        }
+
+        setRecalculando(true);
+        setMensajeHistorial(null);
+        setResultadoRecalculo(null);
+        try {
+            const { data } = await api.post(
+                '/productos/recalcular-precios',
+                tasa == null ? {} : { tasa_cop: tasa }
+            );
+            setResultadoRecalculo({ resumen: data.resumen, cambios: data.cambios || [] });
+            setMensajeHistorial({ tipo: 'ok', texto: data.mensaje });
+            setTasaNuevaInput('');
+            await cargarTasas();
+            await cargarHistorialPrecios();
+        } catch (e) {
+            setMensajeHistorial({
+                tipo: 'error',
+                texto: mensajeError(e, 'No se pudieron recalcular los precios'),
+            });
+        } finally {
+            setRecalculando(false);
+        }
+    };
+
+    // El historial se lee al abrir Configuración (sólo el admin lo ve).
+    useEffect(() => {
+        if (!esAdmin) return;
+        cargarHistorialPrecios();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [esAdmin]);
 
     // ─── Seguridad: PIN del administrador y meseros ──────────
     // Sólo el admin ve esta sección… y el servidor también lo exige
@@ -917,7 +1018,16 @@ export default function ConfigScreen({ navigation }) {
     const enNavBar = (clave) => {
         switch (clave) {
             case 'mesas':
-                navigation.goBack();
+                // Directo al mapa: se puede llegar a Configuración desde
+                // Reportes, y ahí «atrás» no eran las mesas.
+                navigation.navigate('Tables');
+                break;
+            case 'menu':
+                // Sin este caso el riel no respondía dentro de Configuración:
+                // había que salir con la flecha antes de poder entrar al menú.
+                // Se abre el menú sin mesa (solo para ojearlo), igual que desde
+                // el mapa de mesas; al tocar un producto pide elegir la mesa.
+                navigation.navigate('Menu', { mesa: null, ordenId: null });
                 break;
             case 'reportes':
                 navigation.navigate('Admin');
@@ -1173,6 +1283,128 @@ export default function ConfigScreen({ navigation }) {
                                 <Text style={[styles.tasaMensaje, mensajeTasa.tipo === 'ok' ? styles.tasaOk : styles.tasaError]}>
                                     {mensajeTasa.texto}
                                 </Text>
+                            )}
+
+                            {/* ── Historial de precios de venta ──
+                                El precio del menú vive en pesos, pero cada
+                                cambio guarda también su valor en dólares con
+                                la tasa de ese día. Si la tasa sube (3.100 →
+                                3.400), los precios NO cambian en dólares: se
+                                recalculan en pesos desde esa referencia. El
+                                resultado queda a la vista, producto por
+                                producto, para poder revisarlo. */}
+                            {esAdmin && (
+                                <View style={styles.histBloque}>
+                                    <Text style={styles.histTitulo}>Historial de precios de venta</Text>
+                                    <Text style={styles.histAyuda}>
+                                        El precio en dólares de cada producto queda fijo con la tasa
+                                        del día en que se guardó. Al recalcular con otra tasa, esos
+                                        dólares se multiplican por la tasa nueva y dan el precio en
+                                        pesos (16.000 a 3.100 son 5,1613 US$; × 3.400 = 17.548).
+                                    </Text>
+
+                                    <View style={styles.tasaFila}>
+                                        <View style={styles.tasaInfo}>
+                                            <Text style={styles.tasaMoneda}>COP</Text>
+                                            <Text style={styles.tasaLabel}>
+                                                Tasa nueva (pesos por 1 USD) · vacío = la registrada hoy
+                                            </Text>
+                                        </View>
+                                        <View style={styles.tasaEdicion}>
+                                            <TextInput
+                                                style={styles.tasaInput}
+                                                value={tasaNuevaInput}
+                                                placeholder={tasaDeMoneda('COP') != null ? String(tasaDeMoneda('COP')) : '3400'}
+                                                placeholderTextColor={COLOR.grisClaro}
+                                                keyboardType="decimal-pad"
+                                                onChangeText={setTasaNuevaInput}
+                                                accessibilityLabel="Tasa nueva del peso"
+                                            />
+                                            <Pressable
+                                                style={[styles.tasaGuardar, recalculando && styles.tasaGuardarOcupado]}
+                                                onPress={recalcularPrecios}
+                                                disabled={recalculando}
+                                                accessibilityLabel="Recalcular precios con la tasa nueva"
+                                            >
+                                                {recalculando ? (
+                                                    <ActivityIndicator size="small" color="#ffffff" />
+                                                ) : (
+                                                    <Text style={styles.tasaGuardarTexto}>Recalcular</Text>
+                                                )}
+                                            </Pressable>
+                                        </View>
+                                    </View>
+
+                                    {resultadoRecalculo && (
+                                        <View style={styles.histResultado}>
+                                            <Text style={styles.histResumen}>
+                                                {`Tasa aplicada: ${tasaTexto(resultadoRecalculo.resumen?.tasa_nueva)}`}
+                                                {` · ${resultadoRecalculo.resumen?.actualizados ?? 0} de ${resultadoRecalculo.resumen?.productos ?? 0} precios cambiaron`}
+                                            </Text>
+                                            {resultadoRecalculo.cambios.map((c) => (
+                                                <View key={c.producto_id} style={styles.histFila}>
+                                                    <Text style={styles.histNombre} numberOfLines={1}>{c.nombre}</Text>
+                                                    <Text style={styles.histDetalle}>
+                                                        {`${formatear(c.precio_cop_anterior, 'COP')} → ${formatear(c.precio_cop_nuevo, 'COP')}`}
+                                                    </Text>
+                                                    <Text style={styles.histUsd}>
+                                                        {`${dolaresReferencia(c.precio_usd_referencia ?? c.precio_usd)} US$ (${tasaTexto(c.tasa_referencia ?? resultadoRecalculo.resumen?.tasa_nueva)})`}
+                                                    </Text>
+                                                </View>
+                                            ))}
+                                            {!resultadoRecalculo.cambios.length && (
+                                                <Text style={styles.tasaNota}>
+                                                    No hay productos con precio para recalcular.
+                                                </Text>
+                                            )}
+                                        </View>
+                                    )}
+
+                                    <View style={styles.histAcciones}>
+                                        <Pressable
+                                            style={styles.histBotonSecundario}
+                                            onPress={cargarHistorialPrecios}
+                                            disabled={cargandoHistorial}
+                                            accessibilityLabel="Ver el historial de precios"
+                                        >
+                                            {cargandoHistorial ? (
+                                                <ActivityIndicator size="small" color={COLOR.marca} />
+                                            ) : (
+                                                <Text style={styles.histBotonSecundarioTexto}>
+                                                    {historialPrecios ? 'Actualizar historial' : 'Ver historial'}
+                                                </Text>
+                                            )}
+                                        </Pressable>
+                                    </View>
+
+                                    {historialPrecios && (
+                                        <View style={styles.histLista}>
+                                            {historialPrecios.length === 0 ? (
+                                                <Text style={styles.tasaNota}>
+                                                    Todavía no hay precios en el historial.
+                                                </Text>
+                                            ) : historialPrecios.map((h) => (
+                                                <View key={h.id} style={styles.histFila}>
+                                                    <Text style={styles.histNombre} numberOfLines={1}>
+                                                        {h.nombre_producto || h.nombre}
+                                                    </Text>
+                                                    <Text style={styles.histDetalle}>
+                                                        {`${formatear(h.precio_cop, 'COP')} · ${formatear(h.precio_usd, 'USD')}`}
+                                                    </Text>
+                                                    <Text style={styles.histUsd} numberOfLines={1}>
+                                                        {`tasa ${h.tasa_usd_cop} · ${momento(h.creado_en)}`}
+                                                    </Text>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    )}
+
+                                    {mensajeHistorial && (
+                                        <Text style={[styles.tasaMensaje, mensajeHistorial.tipo === 'ok' ? styles.tasaOk : styles.tasaError]}>
+                                            {mensajeHistorial.texto}
+                                        </Text>
+                                    )}
+                                </View>
                             )}
                         </>
                     )}
@@ -2591,6 +2823,99 @@ const styles = StyleSheet.create({
     },
     tasaOk: {
         color: '#16a34a',
+    },
+    // ─── Historial de precios de venta ─────────────────────
+    histBloque: {
+        marginTop: 18,
+        borderTopWidth: 1,
+        borderTopColor: COLOR.borde,
+        paddingTop: 16,
+    },
+    histTitulo: {
+        fontSize: 15,
+        fontWeight: '800',
+        fontFamily: FUENTE.extrabold,
+        color: COLOR.texto,
+    },
+    histAyuda: {
+        fontSize: 12,
+        fontWeight: '500',
+        fontFamily: FUENTE.medium,
+        color: COLOR.gris,
+        marginTop: 4,
+        marginBottom: 6,
+        lineHeight: 17,
+    },
+    histResultado: {
+        marginTop: 12,
+        borderWidth: 1,
+        borderColor: COLOR.borde,
+        borderRadius: 12,
+        padding: 10,
+        backgroundColor: '#f8fafc',
+    },
+    histResumen: {
+        fontSize: 13,
+        fontWeight: '700',
+        fontFamily: FUENTE.bold,
+        color: COLOR.texto,
+        marginBottom: 4,
+    },
+    histFila: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingVertical: 6,
+        borderTopWidth: 1,
+        borderTopColor: '#eef2f7',
+    },
+    histNombre: {
+        flex: 1.4,
+        fontSize: 13,
+        fontWeight: '600',
+        fontFamily: FUENTE.semibold,
+        color: COLOR.texto,
+    },
+    histDetalle: {
+        flex: 1.3,
+        fontSize: 13,
+        fontWeight: '600',
+        fontFamily: FUENTE.semibold,
+        color: COLOR.texto,
+        textAlign: 'right',
+    },
+    histUsd: {
+        flex: 1,
+        fontSize: 12,
+        fontWeight: '500',
+        fontFamily: FUENTE.medium,
+        color: COLOR.gris,
+        textAlign: 'right',
+    },
+    histAcciones: {
+        flexDirection: 'row',
+        marginTop: 10,
+    },
+    histBotonSecundario: {
+        borderWidth: 1,
+        borderColor: COLOR.marca,
+        borderRadius: 10,
+        paddingHorizontal: 14,
+        paddingVertical: 9,
+    },
+    histBotonSecundarioTexto: {
+        color: COLOR.marca,
+        fontSize: 13,
+        fontWeight: '800',
+        fontFamily: FUENTE.extrabold,
+    },
+    histLista: {
+        marginTop: 10,
+        borderWidth: 1,
+        borderColor: COLOR.borde,
+        borderRadius: 12,
+        paddingHorizontal: 10,
+        paddingBottom: 4,
     },
     // ─── Seguridad (PIN del admin y meseros) ─────────────────
     segFila: {

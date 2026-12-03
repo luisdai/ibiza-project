@@ -478,7 +478,10 @@ export default function MenuScreen({ navigation, route }) {
     const enNavBar = (clave) => {
         switch (clave) {
             case 'mesas':
-                navigation.goBack();
+                // Navegación directa (no `goBack`): el menú también se abre
+                // desde Reportes o Configuración, y ahí volver atrás dejaba al
+                // usuario en esa pantalla en vez de en el mapa de mesas.
+                navigation.navigate('Tables');
                 break;
             case 'reportes':
                 navigation.navigate('Admin');
